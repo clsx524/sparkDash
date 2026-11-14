@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { StringDecoder } from "node:string_decoder";
-import { LineSplitter } from "../llmlaunch/LauncherManager.js";
 import { toolEvalSpawn } from "./spawn.js";
+import { LineSplitter } from "../util/commandOutput.js";
 import {
   exitToken,
   buildAttachProgram,
