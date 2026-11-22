@@ -620,7 +620,7 @@ const app = express();
 const server = createServer(app);
 
 const jsonBody = express.json();
-app.use((req, res, next) => req.path.startsWith("/inference/") ? next() : jsonBody(req, res, next));
+app.use(jsonBody);
 // Shallow compatibility metadata for top-level JSON responses only. Nested
 // result/archive/diagnostic objects are intentionally never traversed.
 app.use((req, res, next) => {
