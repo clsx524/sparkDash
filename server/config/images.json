@@ -4,9 +4,16 @@
     "image": "deepseek-lakyfx:tp3-1.3.0",
     "context": "deepseek",
     "dockerfile": "Dockerfile",
-    "inputs": ["deepseek/Dockerfile", "deepseek/runtime.py", "deepseek/nccl.conf"],
+    "inputs": [
+      "deepseek/Dockerfile",
+      "deepseek/runtime.py",
+      "deepseek/nccl.conf"
+    ],
     "sourceRevision": "cede58cb9607f80edc945678387d8f87ae6221db",
-    "labels": {"sparkdash.profile": "TP3-1.3.0", "sparkdash.transport": "four-rail-roce"},
+    "labels": {
+      "sparkdash.profile": "TP3-1.3.0",
+      "sparkdash.transport": "four-rail-roce"
+    },
     "fetchBase": true
   },
   {
@@ -16,11 +23,11 @@
     "context": "projects/spark-ds41f",
     "source": {
       "repo": "https://github.com/clsx524/spark-ds41f.git",
-      "revision": "fc740192dc381edc01b560fd5c4342d16e682b78"
+      "revision": "ff3d9b2602f23b401f54e0cf8a8b018bb96ed099"
     },
     "labels": {
-      "org.opencontainers.image.revision": "fc740192dc381edc01b560fd5c4342d16e682b78",
-      "local.spark-ds41f.vllm.tree": "f3783b0ec61851ba481f6a3a316d0a76d0e171d8",
+      "org.opencontainers.image.revision": "ff3d9b2602f23b401f54e0cf8a8b018bb96ed099",
+      "local.spark-ds41f.vllm.tree": "8fc99ca7546c5c538f0fe64e7c82954f1d2d7ae0",
       "local.spark-ds41f.nccl.tree": "6af10aa730a64fcee8781d62340a9c9184e79469",
       "local.spark-ds41f.tilelang.tree": "741806c7357102130a149cdcae2a5f22678eab67",
       "local.spark-ds41f.tile_kernels.tree": "cb2fa41c8af290204c81c547ed678ebf957cca53",
@@ -47,13 +54,17 @@
       "PATCHES_HASH": "9d0f4a04af7f",
       "SM": "121"
     },
-    "labels": {"tf.patches": "9d0f4a04af7f"}
+    "labels": {
+      "tf.patches": "9d0f4a04af7f"
+    }
   },
   {
     "id": "glm53-exl3",
     "image": "tensorfold-glm53:v0.6.0",
     "pull": "ghcr.io/miaai-lab/glm-5.3-flash-exl3-2x-dgx-sparks-tensorfold@sha256:99fe7496d7002fd8f2ca3b1beb0aa07513835cd09989ca657b65875d60f69956",
-    "labels": {"tf.patches": "789e8f3bdfa2"}
+    "labels": {
+      "tf.patches": "789e8f3bdfa2"
+    }
   },
   {
     "id": "qwen38-flash-next",
@@ -69,7 +80,12 @@
       "repo": "https://github.com/joeynyc/MiniMax-H3-DGX-Spark.git",
       "revision": "7bd148f133e95733bb4994350cb34869a243440c"
     },
-    "inputs": ["minimax-h3-image-Dockerfile", "minimax-h3-multiproc-executor.py", "minimax-h3-diffusion-engine.py", "minimax-h3-security-common.sh"]
+    "inputs": [
+      "minimax-h3-image-Dockerfile",
+      "minimax-h3-multiproc-executor.py",
+      "minimax-h3-diffusion-engine.py",
+      "minimax-h3-security-common.sh"
+    ]
   },
   {
     "id": "qwen3-asr",
@@ -86,13 +102,18 @@
     "image": "drama-tts:local",
     "context": "drama-tensorfold",
     "dockerfile": "Dockerfile",
-    "inputs": ["drama-tensorfold/Dockerfile", "drama-tensorfold/entrypoint.py"]
+    "inputs": [
+      "drama-tensorfold/Dockerfile",
+      "drama-tensorfold/entrypoint.py"
+    ]
   },
   {
     "id": "qwen-image",
     "image": "qwen-image-sd:local",
     "context": ".",
     "dockerfile": "qwen-image-Dockerfile",
-    "inputs": ["qwen-image-Dockerfile"]
+    "inputs": [
+      "qwen-image-Dockerfile"
+    ]
   }
 ]
