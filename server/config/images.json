@@ -18,16 +18,16 @@
   },
   {
     "id": "deepseek-v41-spark-ds41f-tp3",
-    "image": "spark-ds41f:1126",
+    "image": "spark-ds41f:1126-loop21",
     "builder": "spark-ds41f",
     "context": "projects/spark-ds41f",
     "source": {
       "repo": "https://github.com/clsx524/spark-ds41f.git",
-      "revision": "e4608447719286902e880d990c57e89aa0a9d501"
+      "revision": "7779e7050be48dee8e471d1169f11707ec6a9e6e"
     },
     "labels": {
-      "org.opencontainers.image.revision": "e4608447719286902e880d990c57e89aa0a9d501",
-      "local.spark-ds41f.vllm.tree": "d6b8922f072cd5108c17f951bc15f8b9fa51e68f",
+      "org.opencontainers.image.revision": "7779e7050be48dee8e471d1169f11707ec6a9e6e",
+      "local.spark-ds41f.vllm.tree": "baf3a1fd71b1c36c684271649e083243a60bc1b3",
       "local.spark-ds41f.nccl.tree": "6af10aa730a64fcee8781d62340a9c9184e79469",
       "local.spark-ds41f.tilelang.tree": "741806c7357102130a149cdcae2a5f22678eab67",
       "local.spark-ds41f.tile_kernels.tree": "cb2fa41c8af290204c81c547ed678ebf957cca53",
