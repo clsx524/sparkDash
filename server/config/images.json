@@ -23,10 +23,10 @@
     "context": "projects/spark-ds41f",
     "source": {
       "repo": "https://github.com/clsx524/spark-ds41f.git",
-      "revision": "296f6d3e2d37468957435ef3586a8a7d7bd519c0"
+      "revision": "fa53d795f56aa97d10bf78e806d8360c79a99ce2"
     },
     "labels": {
-      "org.opencontainers.image.revision": "296f6d3e2d37468957435ef3586a8a7d7bd519c0",
+      "org.opencontainers.image.revision": "fa53d795f56aa97d10bf78e806d8360c79a99ce2",
       "local.spark-ds41f.vllm.tree": "9943f7f7e3e68a0ef8fe174540708229e33421b1",
       "local.spark-ds41f.nccl.tree": "6af10aa730a64fcee8781d62340a9c9184e79469",
       "local.spark-ds41f.tilelang.tree": "741806c7357102130a149cdcae2a5f22678eab67",
