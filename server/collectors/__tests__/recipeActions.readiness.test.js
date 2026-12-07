@@ -117,6 +117,19 @@ test("TP3 resolves and wakes all three offline dependencies once", async (t) => 
   assert.ok(h.commands.some(({ id, command }) => id === "atom" && command.includes("docker rm -f")));
 });
 
+test("Apply clears retired exact rank names without evicting weights", async (t) => {
+  const h = setup(t, { tp: 3, online: ["spark1", "spark2", "atom"] });
+  await h.apply();
+  const cleanup = h.commands.filter(({ command }) => command.includes("docker rm -f"));
+  assert.equal(cleanup.length, 3);
+  for (const { command } of cleanup) {
+    for (const rank of [0, 1, 2]) assert.ok(command.includes(`'deepseek-lakyfx-rank${rank}'`));
+    assert.ok(command.includes("'owned-model'"));
+    assert.equal(command.includes("*"), false, "cleanup is scoped to exact owned names");
+  }
+  assert.equal(h.commands.some(({ command }) => command.includes("model-runtime.py evict")), false);
+});
+
 test("already online applies immediately without waking; same-target still stops and starts", async (t) => {
   const h = setup(t, { sameTarget: true });
   await h.apply();

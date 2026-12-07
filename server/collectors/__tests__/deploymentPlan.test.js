@@ -45,6 +45,43 @@ async function listen(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+test('stock and loop catalog share an image but not status identity or launch profiles', (t) => {
+  const { registry, planner } = fixture(t);
+  const defaults = JSON.parse(fs.readFileSync(new URL('../../config/recipes.json', import.meta.url), 'utf8'));
+  registry._recipes = defaults;
+  registry.sparkRegistry.sparks[0].id = 'spark-1';
+  registry.sparkRegistry.sparks[1].id = 'spark-2';
+  const stock = 'deepseek-v41-spark-ds41f-stock-tp3';
+  const loop = 'deepseek-v41-spark-ds41f-loop-tp3';
+  assert.equal(planner.defaults().recipeId, stock);
+  assert.equal(registry.get('deepseek-v41-lakyfx-tp3'), null);
+  assert.equal(registry.get('deepseek-v41-spark-ds41f-tp3'), null);
+  for (const id of [stock, loop]) {
+    const plan = planner.compile({ recipeId: id, placements: [] });
+    assert.deepEqual(plan.requiredNodes.map(({ id }) => id), ['spark-1', 'spark-2', 'atom']);
+    assert.equal(plan.target.nodes.filter(({ startCmd }) => startCmd).length, 1);
+    for (const node of plan.target.nodes) {
+      assert.equal(node.imageId, 'deepseek-v41-spark-ds41f-tp3');
+      assert.match(node.statusCmd, new RegExp(`label=sparkdash.recipe=${id}`));
+    }
+  }
+});
+
+test('saved drafts migrate without relabeling a removed active deployment', (t) => {
+  const { planner, registry, file, services } = fixture(t);
+  for (const [oldId, newId] of [
+    ['deepseek-v41-lakyfx-tp3', 'deepseek-v41-spark-ds41f-stock-tp3'],
+    ['deepseek-v41-spark-ds41f-tp3', 'deepseek-v41-spark-ds41f-loop-tp3'],
+  ]) {
+    const saved = { draft: { recipeId: oldId, placements: [] }, active: { recipeId: oldId, placements: [] } };
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const restored = new DeploymentPlanner(registry, planner.models, { file, services });
+    assert.equal(restored.state.draft.recipeId, newId);
+    assert.equal(restored.state.active.recipeId, oldId.includes('lakyfx') ? oldId : newId);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), saved, 'reading does not publish or deploy');
+  }
+});
+
 test('memory estimates do not block deployment; disk capacity and measurement failures still do', async (t) => {
   const { planner, measurements } = fixture(t);
   const input = { recipeId: 'distributed', placements: [{ serviceId: 'qwen3-asr', sparkId: 'one' }] };

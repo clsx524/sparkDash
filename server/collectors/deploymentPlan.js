@@ -33,10 +33,16 @@ export class DeploymentPlanner {
     this.state = { draft: this.defaults(), active: null };
     try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')); }
     catch (error) { if (error.code !== 'ENOENT') throw new Error(`Cannot read deployment plan: ${error.message}`); }
+    // Rename an existing loop selection; never claim a removed live deployment
+    // has become stock. Only its next draft defaults to the stock replacement.
+    const renamed = 'deepseek-v41-spark-ds41f-tp3';
+    if (this.state.draft?.recipeId === renamed) this.state.draft.recipeId = 'deepseek-v41-spark-ds41f-loop-tp3';
+    if (this.state.active?.recipeId === renamed) this.state.active.recipeId = 'deepseek-v41-spark-ds41f-loop-tp3';
+    if (this.state.draft?.recipeId === 'deepseek-v41-lakyfx-tp3') this.state.draft.recipeId = this.defaults().recipeId;
   }
 
   defaults() {
-    return { recipeId: 'deepseek-v41-lakyfx-tp3', placements: this.services.filter((service) => service.defaultHost).map((service) => ({ serviceId: service.id, sparkId: service.defaultHost })) };
+    return { recipeId: 'deepseek-v41-spark-ds41f-stock-tp3', placements: this.services.filter((service) => service.defaultHost).map((service) => ({ serviceId: service.id, sparkId: service.defaultHost })) };
   }
 
   catalog() {
@@ -174,18 +180,9 @@ export class DeploymentPlanner {
             }
           }
         }
-        const otherCache = plan.input.recipeId === 'deepseek-v41-flash'
-          ? ['.cache/huggingface/DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold', '.cache/huggingface/sparkdash-tp3']
-          : plan.input.recipeId === 'deepseek-v41-lakyfx-tp3'
-            ? ['.cache/huggingface/tensorfold-dsv41/45ee5d0f', '.cache/huggingface/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw', '.cache/huggingface/hub/models--Mia-AiLab--DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw', '.cache/huggingface/DeepSeek-V4.1-Flash-1017-Engram-1bae0e1', '.cache/huggingface/hub/models--deepseek-ai--DeepSeek-V4.1-Flash-1017', '.cache/dsv41-tensorfold/rank-cache-45ee5d0f', '.cache/dsv41-tensorfold/engram-1bae0e10'] : [];
-        const evict = host.id === registry.hostId ? [] : [
-          ...otherCache.map((folder) => `~/${folder}`),
-          ...otherCache.filter((folder) => folder.startsWith('.cache/huggingface/DeepSeek-'))
-            .map((folder) => `${modelRoot}/${path.posix.basename(folder)}`),
-        ];
         const { volumes, ...measured } = await diskProbe(this.execute, host, 'measure', {
           root: assertSafeModelFolder(modelRoot), files: [...files.values()], images: localImages,
-          runtimeBytes: budget.runtimeDiskGiB * GiB, evict,
+          runtimeBytes: budget.runtimeDiskGiB * GiB, evict: [],
         }, signal);
         const neededGiB = budget.memoryGiB + budget.startupExtraGiB;
         const errors = [];
@@ -214,8 +211,6 @@ export class DeploymentPlanner {
     const steps = [
       'Verify that all selected runtime images were prepared on Atom and their RDMA sources are available',
       'Stop conflicting model containers only; unrelated containers and host NFS remain untouched',
-      ...(['deepseek-v41-flash', 'deepseek-v41-lakyfx-tp3'].includes(plan.input.recipeId)
-        ? ['Evict the other DeepSeek deployment cache on Spark1/2 only; preserve Atom registry weights'] : []),
       'Import the selected prepared images through NFS/RDMA and stage the selected weights; no worker image builds or pulls',
       ...(plan.input.recipeId ? ['Start the selected large model and wait for serving readiness'] : []),
       ...(plan.input.placements.length ? ['Start and warm all selected small services concurrently'] : []),
