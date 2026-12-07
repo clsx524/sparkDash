@@ -1481,34 +1481,25 @@ still export through Docker, selecting ARM64 explicitly only for platform indexe
 | GLM-5.3-Flash EXL3 | 2 | Head (`spark-1`), worker (`spark-2`) |
 | Qwen3.8-Flash-Next | 2 | Head (`spark-1`), worker (`spark-2`) |
 | MiniMax H3 | 1 | Worker (`spark-2`) |
-| DeepSeek V4.1 Flash · LakyFx TP3 1.3.0 (default) | 3 | Head (`spark-1`), worker (`spark-2`), Atom (`atom`) |
+| DeepSeek V4.1 Flash · Stock · spark-ds41f (default) | 3 | Head (`spark-1`), worker (`spark-2`), Atom (`atom`) |
+| DeepSeek V4.1 Flash · Loop v41-000060 · spark-ds41f | 3 | Head (`spark-1`), worker (`spark-2`), Atom (`atom`) |
 | DeepSeek V4.1 Flash · MiaAI | 2 | Head (`spark-1`), worker (`spark-2`) |
 
-Recipe sources are pinned to LakyFx TP3 1.3.0 `cede58c` and MiaAI DeepSeek
-`f424dfe` (TP2 image `exl3-tp2-9d0f4a04af7f`, including the GET/DELETE
-request-body drain fix). Model and Engram revisions are unchanged.
+Stock and Loop share the pinned `spark-ds41f:1126-loop21-r4` image and the full
+DeepSeek 1017 checkpoint. Their recipe IDs are
+`deepseek-v41-spark-ds41f-stock-tp3` and `deepseek-v41-spark-ds41f-loop-tp3`.
+Both explicitly reference image ID `deepseek-v41-spark-ds41f-tp3`, avoiding a
+duplicate build/export. Stock has no loop plugin or adapter mount. Loop uses
+v41-000060, three passes and LoopCD 0.3. Provisioning renders separate profiles;
+only the head starts/stops all three ranks through the matching profile.
+Container recipe labels keep their status distinct despite a shared name.
 
-TP3 uses upstream `tensorfold.tp3.v130.build` staging/installation and the
-upstream CLI, including its payload validation and environment sanitization.
-The packaged 1.3.0 profile contains the qualified 1.2.9 native engine; no local
-Zig/native rebuild is required. Host topology maps the existing cables into
-upstream's canonical triangle masks. Graph-controller state has a writable bind
-mount; weights stay read-only.
-
-The explicit site adaptation is the NCCL library: pinned NVIDIA 2.30.7 source,
-the credited shared four-IPv4/PCI-domain routing patch and CTS acquire fence.
-Image-local `nccl.conf` activates routing independently of inherited shell
-variables. The library is preloaded explicitly; there is no base-wheel fallback.
-No TP4 launcher/build script or ring-only mode is selected, and collective
-algorithms/channel limits are not forced. Source, patch and produced-library
-identities and notices remain in the image.
-
-Provision `model-images` on **all three hosts**, redeploy SparkDash, prepare the
-changed TP3 image, then build/apply a fresh plan. Other valid images are reused;
-no weight download is required. Qualify the exact rebuilt NCCL/image with a
-small three-rank collective and actual connected GID pairs before claiming live
-serving success. This is not an automatic Apply gate. The native API stays on
-8888; the separate optional upstream JSON/vision gateway is not installed here.
+The LakyFx catalog and runtime path have been removed. Saved loop selections
+are renamed; an obsolete LakyFx draft selects Stock without changing its active
+deployment. Provision `spark-ds41f` and `model-images` on all three hosts,
+redeploy SparkDash, then build/apply a fresh plan. Existing images and weights
+are reused. No installed registry weights or caches are deleted by this change.
+The retained MiaAI TP2 image remains `exl3-tp2-9d0f4a04af7f`.
 
 The shipped fleet definitions use explicit Spark IDs for both dependencies and
 launcher targets: `spark-1`, `spark-2`, and `atom`. Multiple nodes can therefore have
@@ -1531,20 +1522,17 @@ selectors and launcher `nodes[].sparkId` in the recipe definition. Overrides via
   Wake all restores the last committed plan, including services-only plans;
   capacity is revalidated after hosts are online and before any stop.
 - Build shows runtime/startup RAM estimates without reserving memory or rejecting
-  RAM overcommit. Disk checks still account for staged data and explicitly planned
-  alternate-DeepSeek eviction. Apply has no available-memory gate, low-memory
+  RAM overcommit. Disk checks still account for staged data without assuming
+  alternate-DeepSeek cache eviction. Apply has no available-memory gate, low-memory
   watchdog, cooling delay or memory-wait loop; native allocation/OOM decides failure.
 - Apply checks canonical file sizes and transfer prerequisites before stopping
   models, removes only explicitly owned model containers, stages selected files
   without full SHA256 passes, imports prepared images and prepares runtime assets.
   Explicit Model Registry Sync retains checksum verification. Large-model followers
-  start before the head, and native TP3 readiness also requires `warming=false`.
+  start before the head; spark-ds41f's head starts the entire TP3 group and waits
+  for `/v1/models` readiness.
   Once the large model is ready, selected small services start concurrently, including
   services sharing a host. Apply rechecks large-model health before committing.
-  The TP3 container adapter uses upstream's launcher/helper and mirrors its NVMe
-  companion service: restart a failed helper after five seconds without killing
-  the native rank, and stop the helper when that rank exits. It does not add
-  independent native-rank or cluster restarts.
 - The successful draft is committed to private `config/deployment.json`
   (`DEPLOYMENT_PLAN_JSON_PATH` overrides it). `GET /api/deployment/active`
   publishes the resolved committed placement: the chat head and each auxiliary

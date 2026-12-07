@@ -102,6 +102,9 @@ async function clearStaleContainers(recipeRegistry, requiredNodes, getOnline, op
   const names = new Set([
     ...recipeRegistry.all().flatMap((recipe) => recipe.nodes.map((node) => node.containerName).filter(Boolean)),
     ...(options.ownedContainers || []),
+    // The retired recipe is no longer probeable through the catalog. A future
+    // authorized Apply must still stop its exact owned ranks before using GPUs.
+    "deepseek-lakyfx-rank0", "deepseek-lakyfx-rank1", "deepseek-lakyfx-rank2",
   ]);
   if (names.size === 0) return;
   const quoted = [...names].map((name) => "'" + name.replaceAll("'", "'\\''") + "'").join(" ");
@@ -468,15 +471,6 @@ export async function switchRecipe(recipeRegistry, modelRegistry, targetId, onPr
       "clearing stray containers timed out"
     );
 
-    if (options.plan?.input.recipeId?.startsWith("deepseek-")) {
-      emit("preparing", { message: "Retaining only the selected DeepSeek deployment cache" });
-      for (const spark of requiredNodes.filter((spark) => spark.id !== modelRegistry?.getRegistryConfig().hostId)) {
-        await sshExec(spark, `SPARKDASH_MODEL_ROOT=${shQuotePath(spark.modelFolder)} python3 ~/.local/share/sparkdash-models/model-runtime.py evict ${shQuote(target.id)}`, {
-          timeoutMs: 300_000, signal: options.signal, cancelRemote: true,
-          onOutput: options.onLog ? (line) => report(options, spark, line.text, line.stream) : undefined,
-        });
-      }
-    }
     if (options.plan) {
       emit("preparing", { message: "Importing prepared images from Atom over RDMA" });
       await bounded(() => stageRecipeImages(recipeRegistry, modelRegistry, target, options),

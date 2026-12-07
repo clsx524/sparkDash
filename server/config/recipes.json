@@ -1,97 +1,8 @@
 [
   {
-    "id": "deepseek-v41-lakyfx-tp3",
-    "label": "DeepSeek V4.1 Flash \u00b7 LakyFx TP3 1.3.0",
-    "group": "distributed-text-gen",
-    "tp": 3,
-    "requiredNodes": [
-      {
-        "sparkId": "spark-1"
-      },
-      {
-        "sparkId": "spark-2"
-      },
-      {
-        "sparkId": "atom"
-      }
-    ],
-    "resources": {
-      "spark-1": {
-        "memoryGiB": 100,
-        "runtimeDiskGiB": 70
-      },
-      "spark-2": {
-        "memoryGiB": 92,
-        "runtimeDiskGiB": 70
-      },
-      "atom": {
-        "memoryGiB": 92,
-        "runtimeDiskGiB": 70
-      }
-    },
-    "nodes": [
-      {
-        "role": "rank-0",
-        "sparkId": "spark-1",
-        "workdir": "~/.local/share/sparkdash-models",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py prepare deepseek-v41-lakyfx-tp3",
-        "startCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py start deepseek-v41-lakyfx-tp3",
-        "stopCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py stop deepseek-v41-lakyfx-tp3",
-        "statusCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py status deepseek-v41-lakyfx-tp3",
-        "runningPattern": "^running$",
-        "containerName": "deepseek-lakyfx-rank0",
-        "modelIds": [
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold"
-        ],
-        "modelFiles": {
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold": "models/TF351-1017/* rank-cache/TF351-1017/rank0of3.* engram-tp3/rank0.sparse.tar engram-tp3/rank0/SOURCE.json RELEASE-MANIFEST.json"
-        },
-        "startOrder": 20,
-        "llmPort": 8888,
-        "waitForWarmup": true,
-        "healthTimeoutMs": 1800000
-      },
-      {
-        "role": "rank-1",
-        "sparkId": "spark-2",
-        "workdir": "~/.local/share/sparkdash-models",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py prepare deepseek-v41-lakyfx-tp3",
-        "startCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py start deepseek-v41-lakyfx-tp3",
-        "stopCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py stop deepseek-v41-lakyfx-tp3",
-        "statusCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py status deepseek-v41-lakyfx-tp3",
-        "runningPattern": "^running$",
-        "containerName": "deepseek-lakyfx-rank1",
-        "modelIds": [
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold"
-        ],
-        "modelFiles": {
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold": "models/TF351-1017/* rank-cache/TF351-1017/rank1of3.* engram-tp3/rank1.sparse.tar engram-tp3/rank1/SOURCE.json RELEASE-MANIFEST.json"
-        },
-        "startOrder": 10
-      },
-      {
-        "role": "rank-2",
-        "sparkId": "atom",
-        "workdir": "~/.local/share/sparkdash-models",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py prepare deepseek-v41-lakyfx-tp3",
-        "startCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py start deepseek-v41-lakyfx-tp3",
-        "stopCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py stop deepseek-v41-lakyfx-tp3",
-        "statusCmd": "python3 ~/.local/share/sparkdash-models/model-runtime.py status deepseek-v41-lakyfx-tp3",
-        "runningPattern": "^running$",
-        "containerName": "deepseek-lakyfx-rank2",
-        "modelIds": [
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold"
-        ],
-        "modelFiles": {
-          "DeepSeek-V4.1-Flash-1017-EXL3-3.5bpw-TensorFold": "models/TF351-1017/* rank-cache/TF351-1017/rank2of3.* engram-tp3/rank2.sparse.tar engram-tp3/rank2/SOURCE.json RELEASE-MANIFEST.json"
-        },
-        "startOrder": 10
-      }
-    ]
-  },
-  {
-    "id": "deepseek-v41-spark-ds41f-tp3",
-    "label": "DeepSeek V4.1 Flash · spark-ds41f TP3 triangle",
+    "id": "deepseek-v41-spark-ds41f-stock-tp3",
+    "imageId": "deepseek-v41-spark-ds41f-tp3",
+    "label": "DeepSeek V4.1 Flash · Stock · spark-ds41f TP3 triangle",
     "group": "distributed-text-gen",
     "tp": 3,
     "requiredNodes": [
@@ -126,9 +37,9 @@
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
-        "startCmd": "bin/spark --cluster-config config/sparkdash.local.json cluster start --apply",
-        "stopCmd": "bin/spark --cluster-config config/sparkdash.local.json cluster stop --parallel --remove --apply",
-        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --format '{{.Status}}'",
+        "startCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-start.py --variant stock",
+        "stopCmd": "bin/spark --cluster-config config/sparkdash-stock.local.json cluster stop --parallel --remove --apply",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": [
@@ -147,7 +58,90 @@
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
-        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --format '{{.Status}}'",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
+        "runningPattern": "^Up ",
+        "containerName": "spark-ds41f",
+        "modelIds": [
+          "DeepSeek-V4.1-Flash-1017"
+        ],
+        "startOrder": 10
+      },
+      {
+        "role": "rank-2",
+        "sparkId": "atom",
+        "workdir": "~/projects/spark-ds41f",
+        "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
+        "runningPattern": "^Up ",
+        "containerName": "spark-ds41f",
+        "modelIds": [
+          "DeepSeek-V4.1-Flash-1017"
+        ],
+        "startOrder": 10
+      }
+    ]
+  },
+  {
+    "id": "deepseek-v41-spark-ds41f-loop-tp3",
+    "imageId": "deepseek-v41-spark-ds41f-tp3",
+    "label": "DeepSeek V4.1 Flash · Loop v41-000060 · spark-ds41f TP3 triangle",
+    "group": "distributed-text-gen",
+    "tp": 3,
+    "requiredNodes": [
+      {
+        "sparkId": "spark-1"
+      },
+      {
+        "sparkId": "spark-2"
+      },
+      {
+        "sparkId": "atom"
+      }
+    ],
+    "resources": {
+      "spark-1": {
+        "memoryGiB": 100,
+        "runtimeDiskGiB": 10
+      },
+      "spark-2": {
+        "memoryGiB": 92,
+        "runtimeDiskGiB": 10
+      },
+      "atom": {
+        "memoryGiB": 92,
+        "runtimeDiskGiB": 10
+      }
+    },
+    "nodes": [
+      {
+        "role": "rank-0",
+        "sparkId": "spark-1",
+        "workdir": "~/projects/spark-ds41f",
+        "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "startCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-start.py --variant loop",
+        "stopCmd": "bin/spark --cluster-config config/sparkdash-loop.local.json cluster stop --parallel --remove --apply",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
+        "runningPattern": "^Up ",
+        "containerName": "spark-ds41f",
+        "modelIds": [
+          "DeepSeek-V4.1-Flash-1017"
+        ],
+        "startOrder": 20,
+        "llmPort": 8888,
+        "healthPath": "/v1/models",
+        "startTimeoutMs": 3900000,
+        "stopTimeoutMs": 120000,
+        "healthTimeoutMs": 3600000
+      },
+      {
+        "role": "rank-1",
+        "sparkId": "spark-2",
+        "workdir": "~/projects/spark-ds41f",
+        "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": ["DeepSeek-V4.1-Flash-1017"],
@@ -159,7 +153,7 @@
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
-        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --format '{{.Status}}'",
+        "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": ["DeepSeek-V4.1-Flash-1017"],
