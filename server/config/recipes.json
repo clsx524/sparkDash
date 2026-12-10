@@ -84,7 +84,7 @@
   },
   {
     "id": "deepseek-v41-spark-ds41f-loop-tp3",
-    "imageId": "deepseek-v41-spark-ds41f-tp3",
+    "imageId": "deepseek-v41-spark-ds41f-loop-tp3",
     "label": "DeepSeek V4.1 Flash · Loop v41-000060 · spark-ds41f TP3 triangle",
     "group": "distributed-text-gen",
     "tp": 3,
@@ -117,7 +117,7 @@
       {
         "role": "rank-0",
         "sparkId": "spark-1",
-        "workdir": "~/projects/spark-ds41f",
+        "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
         "startCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-start.py --variant loop",
@@ -138,7 +138,7 @@
       {
         "role": "rank-1",
         "sparkId": "spark-2",
-        "workdir": "~/projects/spark-ds41f",
+        "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
@@ -150,7 +150,7 @@
       {
         "role": "rank-2",
         "sparkId": "atom",
-        "workdir": "~/projects/spark-ds41f",
+        "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
         "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",

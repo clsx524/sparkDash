@@ -45,7 +45,7 @@ async function listen(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('stock and loop catalog share an image but not status identity or launch profiles', (t) => {
+test('stock and loop catalog use separate pinned images and launch profiles', (t) => {
   const { registry, planner } = fixture(t);
   const defaults = JSON.parse(fs.readFileSync(new URL('../../config/recipes.json', import.meta.url), 'utf8'));
   registry._recipes = defaults;
@@ -53,6 +53,7 @@ test('stock and loop catalog share an image but not status identity or launch pr
   registry.sparkRegistry.sparks[1].id = 'spark-2';
   const stock = 'deepseek-v41-spark-ds41f-stock-tp3';
   const loop = 'deepseek-v41-spark-ds41f-loop-tp3';
+  const imageIds = { [stock]: 'deepseek-v41-spark-ds41f-tp3', [loop]: 'deepseek-v41-spark-ds41f-loop-tp3' };
   assert.equal(planner.defaults().recipeId, stock);
   assert.equal(registry.get('deepseek-v41-lakyfx-tp3'), null);
   assert.equal(registry.get('deepseek-v41-spark-ds41f-tp3'), null);
@@ -61,7 +62,7 @@ test('stock and loop catalog share an image but not status identity or launch pr
     assert.deepEqual(plan.requiredNodes.map(({ id }) => id), ['spark-1', 'spark-2', 'atom']);
     assert.equal(plan.target.nodes.filter(({ startCmd }) => startCmd).length, 1);
     for (const node of plan.target.nodes) {
-      assert.equal(node.imageId, 'deepseek-v41-spark-ds41f-tp3');
+      assert.equal(node.imageId, imageIds[id]);
       assert.match(node.statusCmd, new RegExp(`label=sparkdash.recipe=${id}`));
     }
   }
