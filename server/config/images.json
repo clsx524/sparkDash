@@ -1,9 +1,28 @@
 [
   {
     "id": "deepseek-v41-spark-ds41f-tp3",
-    "image": "spark-ds41f:1126-loop21-r4",
+    "image": "spark-ds41f:1209",
     "builder": "spark-ds41f",
     "context": "projects/spark-ds41f",
+    "source": {
+      "repo": "https://github.com/christopherowen/spark-ds41f.git",
+      "revision": "dd8841721b1d2f1eab130fed662d130ac3878d9c"
+    },
+    "labels": {
+      "org.opencontainers.image.revision": "dd8841721b1d2f1eab130fed662d130ac3878d9c",
+      "local.spark-ds41f.vllm.tree": "8440162542860fbc756e51821c36ac2505eae4ed",
+      "local.spark-ds41f.nccl.tree": "bae6b6ad4d6c885814fc36115821dbd5232c4217",
+      "local.spark-ds41f.tilelang.tree": "272ad5cae8234df9ceaacb93f93c8fb575510c34",
+      "local.spark-ds41f.tile_kernels.tree": "cb2fa41c8af290204c81c547ed678ebf957cca53",
+      "local.spark-ds41f.sparknet.tree": "c30a397d4977cb7fa29860cfe3d8e8baacf871e9",
+      "local.spark-ds41f.spark_ds41.tree": "f35e4da7cb03e8f4cd4a380158e8f59683e690ce457749a68bd2821cf79e4910"
+    }
+  },
+  {
+    "id": "deepseek-v41-spark-ds41f-loop-tp3",
+    "image": "spark-ds41f:1126-loop21-r4",
+    "builder": "spark-ds41f",
+    "context": "projects/spark-ds41f-1126",
     "source": {
       "repo": "https://github.com/clsx524/spark-ds41f.git",
       "revision": "71422dd5252b5bd92025de9e7b5a32fbefa096ce"

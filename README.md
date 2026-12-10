@@ -1485,11 +1485,13 @@ still export through Docker, selecting ARM64 explicitly only for platform indexe
 | DeepSeek V4.1 Flash · Loop v41-000060 · spark-ds41f | 3 | Head (`spark-1`), worker (`spark-2`), Atom (`atom`) |
 | DeepSeek V4.1 Flash · MiaAI | 2 | Head (`spark-1`), worker (`spark-2`) |
 
-Stock and Loop share the pinned `spark-ds41f:1126-loop21-r4` image and the full
-DeepSeek 1017 checkpoint. Their recipe IDs are
+Stock runs the pinned `spark-ds41f:1209` image; Loop keeps the older
+`spark-ds41f:1126-loop21-r4` image because 1209 no longer carries the loop
+plugin. Both use the full DeepSeek 1017 checkpoint. Their recipe IDs are
 `deepseek-v41-spark-ds41f-stock-tp3` and `deepseek-v41-spark-ds41f-loop-tp3`.
-Both explicitly reference image ID `deepseek-v41-spark-ds41f-tp3`, avoiding a
-duplicate build/export. Stock has no loop plugin or adapter mount. Loop uses
+Stock references image ID `deepseek-v41-spark-ds41f-tp3`; Loop references
+`deepseek-v41-spark-ds41f-loop-tp3`, so the two checkouts and images build
+separately. Stock has no loop plugin or adapter mount. Loop uses
 v41-000060, three passes and LoopCD 0.3. Provisioning renders separate profiles;
 only the head starts/stops all three ranks through the matching profile.
 Container recipe labels keep their status distinct despite a shared name.
