@@ -1447,13 +1447,14 @@ in `server/config/recipes.json` declare `tp` and `requiredNodes` separately from
 launcher commands; `server/config/services.json` declares small runtimes.
 
 **Prepare all images on Atom** is independent of the selected recipe and service
-placements. `POST /api/deployment/images/prepare` prepares every entry in
-`server/config/images.json` on the canonical registry host and publishes Docker
-archives under `<registry>/.sparkdash-images/`. It uses the existing persisted
+placements. `POST /api/deployment/images/prepare` first stops the active recipe,
+then prepares every entry in `server/config/images.json` on the canonical registry
+host and publishes Docker archives under `<registry>/.sparkdash-images/`. The
+active model remains stopped until the next Apply. It uses the existing persisted
 session, output and cancellation APIs, excludes concurrent Apply/fleet power operations,
-and never starts/stops model containers or downloads weights. Custom images are
-built once; prebuilt images are acquired once. Ansible must provision the image
-helper, catalog and pinned build sources beforehand.
+and never downloads weights. Custom images are built once; prebuilt images are
+acquired once. Ansible must provision the image helper, catalog and pinned build
+sources beforehand.
 Preparation overlaps two registry-copy jobs with one serial stream of custom
 build/export jobs. Native compilations stay serial to avoid multiplying peak
 memory demand. Per-image elapsed times are logged. Base-image verification is

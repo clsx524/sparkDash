@@ -75,7 +75,7 @@ import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PAT
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { RecipeRegistry } from "./collectors/RecipeRegistry.js";
 import { ModelRegistry } from "./collectors/ModelRegistry.js";
-import { switchRecipe, isSwitchInFlight, RecipeSwitchError } from "./collectors/recipeActions.js";
+import { switchRecipe, isSwitchInFlight, stopActiveRecipeForBuild, RecipeSwitchError } from "./collectors/recipeActions.js";
 import { DeploymentPlanner } from "./collectors/deploymentPlan.js";
 import { prepareAllImages } from "./collectors/modelImages.js";
 import { RecipeSessionStore, isValidRecipeSessionId } from "./recipes/RecipeSessionStore.js";
@@ -2969,16 +2969,27 @@ app.post("/api/deployment/images/prepare", (req, res) => {
     targetId: "model-images", label: "Prepare all recipe and service images on Atom", tp: 1,
     requiredNodes: [{ id: source.id, name: source.name || source.id }],
   }, { secrets });
-  recipeSessions.recordProgress(session.id, { phase: "preparing", message: "Preparing all images on Atom, independent of model placement; no model containers are stopped or started" });
+  recipeSessions.recordProgress(session.id, { phase: "preparing", message: "Preparing all images on Atom; the active recipe is stopped for the build and remains stopped until Apply" });
   const operation = { id: session.id, controller: new AbortController(), settled: null };
+  const onLog = (line) => recipeSessions.appendLog(session.id, line);
   recipeApply = operation;
-  operation.settled = prepareAllImages(modelRegistry, {
-    signal: operation.controller.signal, onLog: (line) => recipeSessions.appendLog(session.id, line),
-  }).then(() => {
+  operation.settled = (async () => {
+    const stopped = await stopActiveRecipeForBuild(recipeRegistry, {
+      signal: operation.controller.signal,
+      onLog,
+      getOnline: (id) => Boolean(monitors.get(id)?.online),
+    });
+    if (stopped) {
+      recipeSessions.recordProgress(session.id, { phase: "stopping", message: `Stopped ${stopped.label}; building images` });
+    }
+    await prepareAllImages(modelRegistry, {
+      signal: operation.controller.signal, onLog,
+    });
+  })().then(() => {
     recipeSessions.recordProgress(session.id, { phase: "done" });
   }).catch((error) => {
     recipeSessions.recordProgress(session.id, operation.controller.signal.aborted
-      ? { phase: "cancelled", message: "Image preparation cancelled; published images were retained" }
+      ? { phase: "cancelled", message: "Image preparation cancelled; published images were retained and the active model was left stopped" }
       : { phase: "failed", error: error.message });
   }).finally(() => {
     if (recipeApply === operation) recipeApply = null;
