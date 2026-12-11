@@ -79,7 +79,7 @@ export function DeploymentPlanner({ disabled, applying, onApply, onPrepareImages
   const recipe = catalog?.recipes.find((item) => item.id === input?.recipeId);
   return <section aria-label="Deployment topology planner" className="mt-4 space-y-3 border-t border-border pt-4">
     <h3 className="text-sm font-semibold text-text-strong">Deployment topology planner</h3>
-    <p className="text-[10px] text-muted">Prepare all recipe and service images once on Atom, independently of placement. Apply imports only the selected images and stages their required weights over RDMA.</p>
+    <p className="text-[10px] text-muted">Prepare all recipe and service images once on Atom. The active recipe is stopped for the build and remains stopped until Apply. Apply imports only the selected images and stages their required weights over RDMA.</p>
     <button type="button" disabled={plannerDisabled} onClick={() => { void onPrepareImages(); }}
       className="rounded border border-border bg-surface-elevated px-3 py-2 text-xs font-medium text-text-strong disabled:opacity-50">Prepare all images on Atom</button>
     {error && <p role="alert" className="text-xs text-danger">{error} <button type="button" className="underline" onClick={() => setReload((value) => value + 1)}>Reload planner</button></p>}

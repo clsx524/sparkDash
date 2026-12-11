@@ -233,6 +233,36 @@ async function waitForRecipeStopped(recipeRegistry, recipe, options) {
 }
 
 /**
+ * Stop whichever recipe is live so an image build can run on the same host
+ * without the upstream idle-host guard refusing it. The model is left stopped;
+ * the next Apply starts the selected recipe.
+ */
+export async function stopActiveRecipeForBuild(recipeRegistry, options = {}) {
+  const probeOptions = {
+    signal: options.signal,
+    getOnline: (id) => options.getOnline?.(id) === true,
+  };
+  const snapshot = await abortable(() => recipeRegistry.list(probeOptions), options.signal);
+  if (snapshot.conflict) {
+    throw new RecipeSwitchError(
+      `Cluster is in a conflicting state — recipes reporting running at once: ${snapshot.conflictIds.join(", ")}. Resolve manually before building.`
+    );
+  }
+  const current = snapshot.activeId ? recipeRegistry.get(snapshot.activeId) : null;
+  if (!current) return null;
+  report(options, null, `Stopping ${current.id} before the image build`);
+  const stopping = current.nodes.filter((node) => node.stopCmd);
+  await settleAll(stopping.map((node) => runNodeCommand(
+    recipeRegistry, node, node.stopCmd, node.stopTimeoutMs ?? STOP_TIMEOUT_MS, options,
+    "Stop recipe for image build"
+  )));
+  await waitForRecipeStopped(recipeRegistry, current, probeOptions);
+  await clearStaleContainers(recipeRegistry, current.nodes, probeOptions.getOnline, options);
+  report(options, null, `${current.id} stopped; it will stay stopped until Apply`);
+  return { id: current.id, label: current.label || current.id };
+}
+
+/**
  * Poll every target node's shard-loading progress (falling back to a historical-average
  * estimate once the log signal is gone) and report the combined result via `onProgress`,
  * until cancelled. Runs alongside `waitForNodeHealth` for the same nodes —
