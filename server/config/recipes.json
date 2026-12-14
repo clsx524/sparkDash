@@ -36,14 +36,14 @@
         "sparkId": "spark-1",
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant stock",
         "startCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-start.py --variant stock",
         "stopCmd": "bin/spark --cluster-config config/sparkdash-stock.local.json cluster stop --parallel --remove --apply",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": [
-          "DeepSeek-V4.1-Flash-1017"
+          "DeepSeek-V4.1-Flash-1214"
         ],
         "startOrder": 20,
         "llmPort": 8888,
@@ -57,12 +57,12 @@
         "sparkId": "spark-2",
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant stock",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": [
-          "DeepSeek-V4.1-Flash-1017"
+          "DeepSeek-V4.1-Flash-1214"
         ],
         "startOrder": 10
       },
@@ -71,12 +71,12 @@
         "sparkId": "atom",
         "workdir": "~/projects/spark-ds41f",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant stock",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-stock-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
         "modelIds": [
-          "DeepSeek-V4.1-Flash-1017"
+          "DeepSeek-V4.1-Flash-1214"
         ],
         "startOrder": 10
       }
@@ -119,7 +119,7 @@
         "sparkId": "spark-1",
         "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant loop",
         "startCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-start.py --variant loop",
         "stopCmd": "bin/spark --cluster-config config/sparkdash-loop.local.json cluster stop --parallel --remove --apply",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
@@ -140,7 +140,7 @@
         "sparkId": "spark-2",
         "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant loop",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",
@@ -152,7 +152,7 @@
         "sparkId": "atom",
         "workdir": "~/projects/spark-ds41f-1126",
         "preflightCmd": "~/.local/share/sparkdash-models/spark-ds41f-preflight.sh",
-        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py",
+        "prepareCmd": "python3 ~/.local/share/sparkdash-models/spark-ds41f-weights.py --variant loop",
         "statusCmd": "docker ps --filter 'name=^/spark-ds41f$' --filter 'label=sparkdash.recipe=deepseek-v41-spark-ds41f-loop-tp3' --format '{{.Status}}'",
         "runningPattern": "^Up ",
         "containerName": "spark-ds41f",

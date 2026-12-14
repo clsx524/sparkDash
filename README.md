@@ -1555,9 +1555,10 @@ still export through Docker, selecting ARM64 explicitly only for platform indexe
 | DeepSeek V4.1 Flash · Loop v41-000060 · spark-ds41f | 3 | Head (`spark-1`), worker (`spark-2`), Atom (`atom`) |
 | DeepSeek V4.1 Flash · MiaAI | 2 | Head (`spark-1`), worker (`spark-2`) |
 
-Stock runs the pinned `spark-ds41f:1209` image; Loop keeps the older
-`spark-ds41f:1126-loop21-r4` image because 1209 no longer carries the loop
-plugin. Both use the full DeepSeek 1017 checkpoint. Their recipe IDs are
+Stock runs the pinned `spark-ds41f:1214` image with the DeepSeek-V4.1-Flash-1214
+checkpoint; Loop keeps the older `spark-ds41f:1126-loop21-r4` image and the
+1017 checkpoint because 1214 no longer carries the loop plugin or a 1214 GLP
+vector. Their recipe IDs are
 `deepseek-v41-spark-ds41f-stock-tp3` and `deepseek-v41-spark-ds41f-loop-tp3`.
 Stock references image ID `deepseek-v41-spark-ds41f-tp3`; Loop references
 `deepseek-v41-spark-ds41f-loop-tp3`, so the two checkouts and images build
