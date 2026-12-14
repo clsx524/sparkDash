@@ -99,11 +99,12 @@ export function createPowerOrchestrator({
       await beforeShutdown?.();
       signal?.throwIfAborted();
       const sparks = registry.sparks;
-      const remotes = sparks.filter((s) => !s.isLocal);
+      const nas = sparks.filter((s) => s.kind === "nas");
+      const remotes = sparks.filter((s) => !s.isLocal && s.kind !== "nas");
       const local = sparks.find((s) => s.isLocal) || null;
       const onlineRemotes = remotes.filter((s) => getOnline(s.id));
       const offlineRemotes = remotes.filter((s) => !getOnline(s.id));
-      emit({ total: remotes.length + (local ? 1 : 0) });
+      emit({ total: remotes.length + nas.length + (local ? 1 : 0) });
 
       const completedIds = new Set();
       const markCompleted = (id) => {
@@ -111,6 +112,17 @@ export function createPowerOrchestrator({
         completedIds.add(id);
         emit({ completed: completedIds.size });
       };
+
+      for (const spark of nas) {
+        addResult(emit, state, {
+          id: spark.id,
+          name: spark.name || spark.id,
+          ok: false,
+          skipped: true,
+          error: "NAS units are monitored read-only — skipped",
+        });
+        markCompleted(spark.id);
+      }
 
       /** Collect eligible nodes so one batch request covers them in registry order. */
       const readyToPowerOff = new Set();

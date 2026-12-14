@@ -1651,6 +1651,8 @@ test("_applyTensorFoldLive: a build that publishes streams keeps its own prefill
   probe._applyTensorFoldHealth(health, 2);
   probe._applyTensorFoldLive(health);
   assert.equal(probe.prefillActive, false);
+});
+
 // ─── MiaAI-derived GLM server: `tensorfold_*` counters on /metrics (underscore dialect) ───
 function underscoreMetrics({ prompt, completion, cached, inflight, decode = 0 }) {
   const l = 'model="GLM-5.3-Flash-EXL3"';

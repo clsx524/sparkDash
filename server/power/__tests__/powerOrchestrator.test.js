@@ -105,6 +105,28 @@ test("shutdown-all shuts down remotes, powers off, and skips the local outlet", 
   assert.equal(calls.progress.at(-1).phase, "done");
 });
 
+test("shutdown-all skips read-only NAS units", async () => {
+  const nas = {
+    id: "nas",
+    name: "nas",
+    kind: "nas",
+    isLocal: false,
+    powerControl: { offUrl: "http://kasa/off", target: "nas" },
+  };
+  const { orchestrator, calls } = makeHarness({
+    sparks: [remote("a"), nas],
+    online: { a: true, nas: true },
+  });
+
+  await orchestrator.shutdownAll();
+
+  assert.deepEqual(calls.shutdown, ["a"]);
+  assert.deepEqual(calls.powerOff, [["a"]], "a read-only NAS is never power-cut");
+  const result = calls.progress.at(-1).results.find((entry) => entry.id === "nas");
+  assert.equal(result.skipped, true);
+  assert.equal(result.ok, false);
+});
+
 test("shutdown-all captures active recipe metadata before any node is shut down", async () => {
   const captured = deferred();
   const { orchestrator, calls } = makeHarness({
