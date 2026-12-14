@@ -300,7 +300,7 @@ test("SSH streams output before command exit and retains stderr tails and exit s
   fs.writeFileSync(path.join(dir, "ssh"), `#!${process.execPath}
 const fs = require("node:fs");
 process.stdout.write("\\u001b[32mrank loading\\u001b[0m\\n");
-process.stderr.write("launcher warning\\n");
+process.stderr.write("launcher warning\\n" + "build progress\\n".repeat(200));
 const timer = setInterval(() => {
   if (!fs.existsSync(${JSON.stringify(release)})) return;
   clearInterval(timer);
@@ -324,7 +324,13 @@ const timer = setInterval(() => {
       lines.push(line);
       if (line.text === "rank loading") fs.writeFileSync(release, "");
     },
-  }), (err) => err.exitCode === 7 && /fatal diagnostic/.test(err.message));
+  }), (err) => {
+    assert.equal(err.exitCode, 7);
+    assert.match(err.message, /^Remote command .* exited with status 7:/);
+    assert.match(err.message, /fatal diagnostic$/);
+    assert.doesNotMatch(err.message, /launcher warning/);
+    return true;
+  });
   assert.ok(lines.some((line) => line.stream === "stdout" && line.text === "rank loading"));
   assert.ok(lines.some((line) => line.stream === "stdout" && line.text === "final stdout"));
   assert.ok(lines.some((line) => line.stream === "stderr" && line.text === "launcher warning"));
@@ -345,6 +351,24 @@ setInterval(() => {}, 1000);
     multiplex: false, signal: controller.signal, timeoutMs: 10_000,
     onOutput: () => controller.abort(),
   }), { name: "AbortError" });
+});
+
+test("attached SSH survives a brief pause in lease delivery during a build", {
+  skip: process.platform !== "linux" && "Remote recipe process-group guard requires Linux /proc and setsid",
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recipe-ssh-stall-"));
+  const oldPath = process.env.PATH;
+  fs.writeFileSync(path.join(dir, "ssh"), '#!/bin/bash\nexec bash -c "${@: -1}"\n', { mode: 0o755 });
+  process.env.PATH = `${dir}:${oldPath}`;
+  t.after(() => { process.env.PATH = oldPath; fs.rmSync(dir, { recursive: true, force: true }); });
+  const controller = new AbortController();
+  const out = await sshExec(keySpark, "echo building; sleep 5; echo built", {
+    signal: controller.signal, cancelRemote: true, timeoutMs: 10_000,
+    onOutput: ({ text }) => {
+      if (text === "building") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4500);
+    },
+  });
+  assert.equal(out, "building\nbuilt");
 });
 
 test("attached SSH lease kills remote launcher descendants before a future launch", {

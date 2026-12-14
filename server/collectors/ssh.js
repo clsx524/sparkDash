@@ -18,11 +18,14 @@ import {
 import { isAllowedTargetHost, isValidSshUser, normalizeSshPort } from "../validate.js";
 import { llmProbeHost } from "./llmHost.js";
 import { LineSplitter } from "../util/commandOutput.js";
-import { attachedCommand } from "./attachedCommand.js";
+import { ATTACHED_LEASE_SECONDS, attachedCommand } from "./attachedCommand.js";
 import { abortable } from "../util/abort.js";
 
 /** A decoded PowerShell error keeps its first line or two; the rest is position noise. */
 const CLIXML_MESSAGE_MAX = 300;
+const SSH_ERROR_TAIL_CHARS = 2048;
+// Allow the remote lease to expire and clean up the group even if EOF is delayed.
+const LEASE_CLEANUP_MS = ATTACHED_LEASE_SECONDS * 1000 + 5_000;
 
 // Detect sshpass without shelling out to `which` on every cold call —
 // checking PATH entries directly is faster and avoids spawning a shell.
@@ -380,9 +383,10 @@ export async function sshExec(spark, cmd, options = {}) {
   const isWindows = spark?.platform === "windows";
   const { file, args, env, targetHost, multiplex, sshPort } = sshCommandSpec(spark, {
     remoteArgv: remoteArgvFor(spark, guarded ? attachedCommand(cmd) : cmd),
-    multiplex: options.multiplex,
+    // A shared master can delay lease traffic and ignores client keepalive flags.
+    multiplex: guarded ? false : options.multiplex,
     extraSshArgs: guarded
-      ? [...(options.extraSshArgs ?? []), "-o", "ServerAliveInterval=2", "-o", "ServerAliveCountMax=3"]
+      ? [...(options.extraSshArgs ?? []), "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"]
       : options.extraSshArgs,
   });
 
@@ -404,7 +408,7 @@ export async function sshExec(spark, cmd, options = {}) {
         }
       };
       const child = execFile(file, execArgs, {
-        timeout: guarded && execArgs === args ? 0 : timeoutMs, env, maxBuffer,
+        timeout: guarded ? 0 : timeoutMs, env, maxBuffer,
       }, (err, stdout, stderr) => {
         clearInterval(heartbeat);
         clearTimeout(escalation);
@@ -424,37 +428,45 @@ export async function sshExec(spark, cmd, options = {}) {
           allowNonZeroExit: options.allowNonZeroExit,
         });
         if (outcome === null) {
-          const msg = stderr?.trim() || err?.message || "command failed";
-          const failure = new Error(`SSH to ${targetHost}:${sshPort} failed: ${explainSshFailure(msg, { windows: isWindows })}`);
-          if (typeof err?.code === "number") failure.exitCode = err.code;
+          const exitCode = typeof err?.code === "number" ? err.code : null;
+          const prefix = exitCode !== null && exitCode !== SSH_TRANSPORT_EXIT
+            ? `Remote command on ${targetHost}:${sshPort} exited with status ${exitCode}`
+            : `SSH to ${targetHost}:${sshPort} failed`;
+          const msg = err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+            ? err.message
+            : stderr?.trim() || (exitCode === null ? err?.message : null);
+          const detail = msg && explainSshFailure(msg, { windows: isWindows });
+          const tail = detail?.length > SSH_ERROR_TAIL_CHARS ? `…\n${detail.slice(-SSH_ERROR_TAIL_CHARS)}` : detail;
+          const failure = new Error(tail ? `${prefix}: ${tail}` : prefix);
+          if (exitCode !== null) failure.exitCode = exitCode;
           reject(failure);
         } else {
           resolve(outcome);
         }
       });
+      const revokeLease = () => {
+        clearInterval(heartbeat);
+        clearTimeout(commandTimeout);
+        clearTimeout(escalation);
+        // EOF revokes the remote lease without waiting for a missed heartbeat.
+        child.stdin?.end();
+        escalation = setTimeout(() => child.kill("SIGKILL"), LEASE_CLEANUP_MS);
+      };
       if (options.signal) {
         abort = () => {
-          clearInterval(heartbeat);
-          clearTimeout(commandTimeout);
-          clearTimeout(escalation);
-          if (guarded && execArgs === args) {
-            // EOF revokes the remote lease; wait for its group cleanup before settling.
-            child.stdin?.end();
-            escalation = setTimeout(() => child.kill("SIGKILL"), 8_000);
-          } else child.kill("SIGTERM");
+          if (guarded) revokeLease();
+          else child.kill("SIGTERM");
         };
         options.signal.addEventListener("abort", abort, { once: true });
         if (options.signal.aborted) abort();
       }
-      if (guarded && execArgs === args && !options.signal.aborted) {
+      if (guarded && !options.signal.aborted) {
         child.stdin?.on("error", () => {});
         child.stdin?.write("lease\n");
         heartbeat = setInterval(() => child.stdin?.write("lease\n"), 500);
         commandTimeout = setTimeout(() => {
           timedOut = true;
-          clearInterval(heartbeat);
-          child.stdin?.end();
-          escalation = setTimeout(() => child.kill("SIGKILL"), 8_000);
+          revokeLease();
         }, timeoutMs);
       }
       if (splitters) {
