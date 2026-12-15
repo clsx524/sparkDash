@@ -174,11 +174,10 @@ export function filterManifestToIncluded(manifest, includePattern) {
  *   - Plain git-tracked files: entry.oid is a *git blob SHA-1* (hash of
  *     "blob <size>\0<content>", a different algorithm over different bytes)
  *     — NOT comparable to a content sha256 at all.
- * Model weight shards are always LFS-tracked in practice; small text files
- * (config.json, README.md, tokenizer files) are typically plain-tracked and
- * are silently excluded from the manifest rather than compared incorrectly.
+ * Model weight shards are always LFS-tracked in practice. For disk planning,
+ * `includeGitFiles` also returns plain Git file sizes, without a sha256 field.
  */
-export async function fetchHfManifest(repo, revision, { signal } = {}) {
+export async function fetchHfManifest(repo, revision, { signal, includeGitFiles = false } = {}) {
   const safeRepo = assertSafeRepo(repo);
   if (!revision) throw new Error("revision is required");
   const encodedRepo = safeRepo.split("/").map(encodeURIComponent).join("/");
@@ -195,8 +194,9 @@ export async function fetchHfManifest(repo, revision, { signal } = {}) {
     const entries = await res.json();
     if (!Array.isArray(entries)) break;
     for (const entry of entries) {
-      if (entry?.type === "file" && entry?.lfs?.oid && typeof entry.path === "string") {
-        manifest.push({ path: entry.path, sha256: String(entry.lfs.oid).toLowerCase(),
+      if (entry?.type === "file" && typeof entry.path === "string" && (entry.lfs?.oid || includeGitFiles)) {
+        manifest.push({ path: entry.path,
+          ...(entry.lfs?.oid ? { sha256: String(entry.lfs.oid).toLowerCase() } : {}),
           ...(Number.isSafeInteger(entry.size) ? { size: entry.size } : {}) });
       }
     }
@@ -348,8 +348,8 @@ export class ModelRegistry {
   /**
    * Edit an existing tracked model's declared metadata — label, source repo,
    * revision, includePattern. Does not touch id/subfolder (changing either
-   * would orphan the directory/manifest this entry already points at) or
-   * manifest/verifiedAt (those are only ever set by a real download/verify).
+   * would orphan the directory this entry points at). A different repo or
+   * revision invalidates the previous checksum receipt.
    * This is how an auto-discovered entry (repo: null) gets a real source
    * repo attached, and how a typo in an existing one gets fixed.
    * @param {{label?: string, repo?: string, revision?: string, includePattern?: string|null}} patch
@@ -372,6 +372,9 @@ export class ModelRegistry {
     if (patch.includePattern !== undefined) {
       const includePattern = typeof patch.includePattern === "string" ? patch.includePattern.trim() : "";
       next.includePattern = includePattern || null;
+    }
+    if (next.repo !== model.repo || next.revision !== model.revision) {
+      Object.assign(next, { manifest: null, verifiedAt: null, includePatternAtVerify: null });
     }
     this._models = this._models.map((m) => (m.id === id ? next : m));
     this._saveModels();
@@ -661,6 +664,7 @@ export class ModelRegistry {
 
   // ─── Download (SSH to registry host, then verify) ────────
   async downloadModel(modelId, { signal } = {}) {
+    if (this._jobControllers.has(modelId)) throw new Error(`A Model Registry job is already running for ${modelId}`);
     const controller = new AbortController();
     this._jobControllers.set(modelId, controller);
     const jobSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
@@ -682,18 +686,16 @@ export class ModelRegistry {
       assertSafeRepo(model.repo);
       const host = this.registryHost();
       if (!host) throw new Error("No Model Registry host configured");
-      if (!this._registryConfig.directory) throw new Error("No Model Registry directory configured");
+      const directory = this._registryConfig.directory;
+      if (!directory) throw new Error("No Model Registry directory configured");
 
-      const dir = joinRemotePath(this._registryConfig.directory, assertSafeSubfolder(model.subfolder));
+      const dir = joinRemotePath(directory, assertSafeSubfolder(model.subfolder));
       const includeArgs = splitIncludePatterns(model.includePattern)
         .map((pattern) => ` --include ${shQuote(pattern)}`)
         .join("");
-      // Same acceleration this fleet's recipe download.sh scripts always set by hand:
-      // HF_HUB_ENABLE_HF_TRANSFER opts into the Rust transfer backend (only takes effect
-      // if the hf_transfer extra is installed — silently ignored otherwise, never an
-      // error), and --max-workers lets multiple files download concurrently. Confirmed
-      // live 2026-09-13: 6.3 MB/s without either, 21.3 MB/s with both, same repo/files.
-      const downloadCmd = `HF_HUB_ENABLE_HF_TRANSFER=1 hf download ${shQuote(model.repo)} --revision ${shQuote(model.revision)}${includeArgs} --local-dir ${shQuotePath(dir)} --cache-dir ${shQuotePath(dir + "/.cache/hub")} --max-workers 8`;
+      // --local-dir keeps the resumable download metadata with the files.
+      // Current hf rejects combining it with an explicit --cache-dir.
+      const downloadCmd = `HF_HUB_DISABLE_PROGRESS_BARS=1 hf download ${shQuote(model.repo)} --revision ${shQuote(model.revision)}${includeArgs} --local-dir ${shQuotePath(dir)} --max-workers 8`;
 
       // The download command above blocks (over SSH) until the whole transfer finishes —
       // for a multi-hundred-GB fetch that's hours with the job's phase never changing.
@@ -744,6 +746,12 @@ export class ModelRegistry {
         );
       }
 
+      const current = this.getModel(modelId);
+      if (current?.repo !== model.repo || current.revision !== model.revision ||
+          current.subfolder !== model.subfolder || current.includePattern !== model.includePattern ||
+          this._registryConfig.hostId !== host.id || this._registryConfig.directory !== directory) {
+        throw new Error(`Model source or registry changed while downloading ${modelId}`);
+      }
       this._updateModel(modelId, {
         manifest,
         verifiedAt: new Date().toISOString(),
@@ -760,6 +768,7 @@ export class ModelRegistry {
 
   // ─── Delete downloaded files (registry host only; entry stays tracked) ───
   async deleteModelFiles(modelId, { signal } = {}) {
+    if (this._jobControllers.has(modelId)) throw new Error(`A Model Registry job is already running for ${modelId}`);
     const controller = new AbortController();
     this._jobControllers.set(modelId, controller);
     const jobSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;

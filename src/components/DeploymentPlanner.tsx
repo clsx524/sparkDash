@@ -79,7 +79,7 @@ export function DeploymentPlanner({ disabled, applying, onApply, onPrepareImages
   const recipe = catalog?.recipes.find((item) => item.id === input?.recipeId);
   return <section aria-label="Deployment topology planner" className="mt-4 space-y-3 border-t border-border pt-4">
     <h3 className="text-sm font-semibold text-text-strong">Deployment topology planner</h3>
-    <p className="text-[10px] text-muted">Prepare all recipe and service images once on Atom. The active recipe is stopped for the build and remains stopped until Apply. Apply imports only the selected images and stages their required weights over RDMA.</p>
+    <p className="text-[10px] text-muted">Prepare recipe and service images on Atom. Image preparation stops the active recipe. Build plan only checks requirements; Apply downloads missing pinned weights on Atom before stopping the current deployment, then stages them over RDMA.</p>
     <button type="button" disabled={plannerDisabled} onClick={() => { void onPrepareImages(); }}
       className="rounded border border-border bg-surface-elevated px-3 py-2 text-xs font-medium text-text-strong disabled:opacity-50">Prepare all images on Atom</button>
     {error && <p role="alert" className="text-xs text-danger">{error} <button type="button" className="underline" onClick={() => setReload((value) => value + 1)}>Reload planner</button></p>}
@@ -129,11 +129,11 @@ export function DeploymentPlanner({ disabled, applying, onApply, onPrepareImages
           setConfirmRevision(null);
         }}
         title="Apply deployment plan"
-        description="This stops the current deployment and starts the selected services and model."
+        description="Apply downloads and verifies any missing pinned weights on Atom before stopping the current deployment."
         confirmLabel="Apply plan"
         tone="default"
         warningTitle="Running work will be interrupted"
-        warningDetail="Small services start first; the large model starts after they are healthy. Completed changes are not rolled back on cancel."
+        warningDetail="After preflight passes, the selected large model starts before the small services. Completed changes are not rolled back on cancel."
         disabled={disabled || applying}
       />
       {preview && <section aria-label="Plan preview" className="rounded border border-border p-3 text-xs">

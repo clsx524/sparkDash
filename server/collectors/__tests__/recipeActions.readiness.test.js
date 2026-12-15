@@ -644,6 +644,50 @@ test("incomplete canonical artifacts fail before stopping a running model", asyn
   assert.equal(h.phases.at(-1).phase, "failed");
 });
 
+for (const outcome of ["success", "download failure", "cancelled", "capacity changed"]) {
+  test(`Apply keeps the live recipe running until Atom download and recheck finish (${outcome})`, async (t) => {
+    const h = setup(t, { sameTarget: true, tp: 3, online: ["spark1", "spark2", "atom"] });
+    h.recipe.nodes[0].modelIds = ["weights"];
+    h.options.plan = { target: h.recipe, input: { recipeId: h.recipe.id }, requiredNodes: h.sparks };
+    const controller = new AbortController();
+    h.options.signal = controller.signal;
+    let downloaded = false;
+    let rechecked = false;
+    const stopped = () => h.commands.some(({ command }) => command === "cd ~/recipe && stop" || command.includes("docker rm"));
+    h.options.validatePlan = async () => {
+      if (!downloaded) return { downloads: [{ id: "weights", bytes: 42 }] };
+      assert.equal(stopped(), false);
+      rechecked = true;
+      if (outcome === "capacity changed") throw new Error("Atom ran out of disk");
+      return { downloads: [] };
+    };
+    const models = modelRegistry();
+    models.registryHost = () => ({ ...h.sparks[2], ssh: { user: "op", host: "registry.test" } });
+    models.downloadModel = async (id, { signal }) => {
+      assert.equal(stopped(), false);
+      assert.equal(id, "weights");
+      if (outcome === "download failure") throw new Error("Hugging Face download failed");
+      if (outcome === "cancelled") {
+        controller.abort();
+        signal.throwIfAborted();
+      }
+      downloaded = true;
+    };
+    if (outcome === "success") {
+      await h.apply(models);
+      assert.equal(rechecked, true);
+      assert.equal(stopped(), true);
+      assert.equal(h.phases.at(-1).phase, "done");
+    } else {
+      const error = outcome === "cancelled" ? { name: "AbortError" } :
+        outcome === "capacity changed" ? /Atom ran out of disk/ : /Hugging Face download failed/;
+      await assert.rejects(h.apply(models), error);
+      assert.equal(stopped(), false);
+      assert.equal(h.phases.at(-1).phase, outcome === "cancelled" ? "cancelled" : "failed");
+    }
+  });
+}
+
 test("a TCP mount cannot replace an existing deployment when the plan requires RDMA", async (t) => {
   const h = setup(t, { sameTarget: true });
   h.recipe.nodes[0].modelIds = ["weights"];

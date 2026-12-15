@@ -8,7 +8,7 @@ import express from 'express';
 import { RecipeRegistry } from '../RecipeRegistry.js';
 import { DeploymentPlanner } from '../deploymentPlan.js';
 
-function fixture(t) {
+function fixture(t, { fetchManifest } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sparkdash-plan-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const sparks = ['one', 'two', 'atom'].map((id) => ({ id, name: id, modelFolder: '/models', lanIp: '127.0.0.1', ssh: { host: '127.0.0.1', user: 'test' } }));
@@ -25,7 +25,7 @@ function fixture(t) {
   }]));
   let probes = 0;
   const models = { getRegistryConfig: () => ({ hostId: 'atom', directory: '/registry' }), getModel: (id) => ({ id, subfolder: id }) };
-  const planner = new DeploymentPlanner(registry, models, { file: path.join(directory, 'plan.json'), services,
+  const planner = new DeploymentPlanner(registry, models, { file: path.join(directory, 'plan.json'), services, fetchManifest,
     execute: async (spark, command) => {
       probes++;
       if (command.includes("' inventory '")) {
@@ -100,6 +100,50 @@ test('memory estimates do not block deployment; disk capacity and measurement fa
   assert.match((await planner.preview(input)).errors.join(';'), /10 GiB reserve on \/var\/lib\/docker/);
   measurements.delete('one');
   assert.match((await planner.preview(input)).errors.join(';'), /Cannot measure host/);
+});
+
+test('cold plans read the pinned file tree and budget one Atom download plus worker staging', async (t) => {
+  const GiB = 2 ** 30;
+  const source = { repo: 'org/asr', revision: '1'.repeat(40) };
+  const metadata = [{ path: 'model.safetensors', size: 4 * GiB, sha256: 'hash' }, { path: 'config.json', size: 1024 }];
+  const requests = [];
+  const { planner, registry, measurements } = fixture(t, { fetchManifest: async (repo, revision, options) => {
+    requests.push({ repo, revision, options });
+    return metadata;
+  } });
+  planner.models.getModel = (id) => ({ id, subfolder: id, ...source });
+  registry._recipes[0].nodes[0].modelIds = ['asr'];
+  let localFiles = [];
+  const execute = planner.execute;
+  planner.execute = async (host, command, options) => {
+    const result = JSON.parse(await execute(host, command, options));
+    if (command.includes("' inventory '")) return JSON.stringify({ ...result, models: { asr: localFiles } });
+    const request = JSON.parse(command.split("' measure '")[1].slice(0, -1));
+    result.volumes[0].weightBytes = request.files.reduce((sum, file) => sum + file.size, 0);
+    return JSON.stringify(result);
+  };
+
+  const input = { recipeId: 'distributed', placements: [{ serviceId: 'qwen3-asr', sparkId: 'two' }] };
+  const preview = await planner.preview(input);
+  assert.equal(preview.valid, true, preview.errors.join('; '));
+  assert.deepEqual(preview.downloads, [{ id: 'asr', bytes: 4 * GiB + 1024 }]);
+  assert.deepEqual(requests, [{ ...source, options: { signal: undefined, includeGitFiles: true } }]);
+  for (const host of preview.hosts) assert.equal(host.volumes[0].weightBytes, 4 * GiB + 1024);
+  assert.match(preview.steps.find((step) => step.startsWith('Download')), /asr on Atom.*before stopping/);
+
+  localFiles = [{ path: 'model.safetensors', size: 1, mtime: 1 }, { path: 'config.json', size: 1024, mtime: 1 }];
+  measurements.get('atom').volumes[0].freeBytes = 23 * GiB;
+  const blocked = await planner.preview(input);
+  assert.deepEqual(blocked.downloads, [{ id: 'asr', bytes: 4 * GiB }]);
+  assert.equal(blocked.valid, false);
+  assert.match(blocked.errors.join('; '), /atom: Needs 14.0 GiB additional disk plus 10 GiB reserve/);
+  assert.equal(blocked.revision, preview.revision, 'download progress does not change the approved definitions');
+
+  source.revision = '2'.repeat(40);
+  assert.notEqual((await planner.preview(input)).revision, preview.revision, 'changing the pinned source invalidates the plan');
+  planner.models.getModel = (id) => ({ id, subfolder: id });
+  localFiles = [];
+  assert.match((await planner.preview(input)).errors.join('; '), /asr is missing files on Atom.*Pin its Hugging Face source/);
 });
 
 test('duplicate service placement and unknown hosts are rejected before probing; one committed placement survives reload', async (t) => {

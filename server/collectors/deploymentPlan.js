@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { atomicWrite } from '../util/atomicWrite.js';
 import { sshExec } from './ssh.js';
 import { shQuotePath } from './modelSync.js';
-import { filterManifestToIncluded } from './ModelRegistry.js';
+import { fetchHfManifest, filterManifestToIncluded } from './ModelRegistry.js';
 import { assertSafeModelFolder, assertSafeSubfolder } from './modelPaths.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -21,12 +21,41 @@ function diskProbe(execute, host, action, request, signal) {
     { timeoutMs: 30_000, cancelRemote: true, signal }).then(JSON.parse);
 }
 
+async function forecastModelFiles(model, files, fetchManifest, signal) {
+  const current = new Map(files.map((file) => [file.path, file]));
+  const present = ({ path, size }) => {
+    const file = current.get(path);
+    return file && (Number.isSafeInteger(size) ? file.size === size : file.size > 0);
+  };
+  const pinned = model.repo && /^[0-9a-f]{40}$/.test(model.revision);
+  const known = (model.includePatternAtVerify ?? null) === (model.includePattern ?? null) && model.manifest?.length
+    ? model.manifest : null;
+  if (files.length && (known ? known.every(present) : !pinned)) return { files, missing: [] };
+  if (!pinned) throw new Error(`${model.id} is missing files on Atom. Pin its Hugging Face source in Model Registry or stage the checkpoint there first.`);
+  const tree = await fetchManifest(model.repo, model.revision, { signal, includeGitFiles: true });
+  const selected = filterManifestToIncluded(tree, model.includePattern)
+    .filter((file) => !file.path.split('/').includes('.cache'));
+  if (!selected.some((file) => file.sha256)) throw new Error(`No verifiable files selected for ${model.id}`);
+  const missing = [];
+  for (const file of selected) {
+    const relative = assertSafeSubfolder(file.path);
+    if (!Number.isSafeInteger(file.size) || file.size < 0) throw new Error(`Missing size for ${model.id}/${relative}`);
+    if (present(file)) continue;
+    // The future source mtime is unknown. Budget a full replacement on workers.
+    const expected = { path: relative, size: file.size, mtime: null };
+    current.set(relative, expected);
+    missing.push(expected);
+  }
+  return { files: missing.length ? [...current.values()] : files, missing };
+}
+
 /** One draft, one committed placement, and the existing Apply executor. No scheduler. */
 export class DeploymentPlanner {
-  constructor(recipes, models, { file, services, execute = sshExec } = {}) {
+  constructor(recipes, models, { file, services, execute = sshExec, fetchManifest = fetchHfManifest } = {}) {
     this.recipes = recipes;
     this.models = models;
     this.execute = execute;
+    this.fetchManifest = fetchManifest;
     this.services = services ?? JSON.parse(fs.readFileSync(path.join(ROOT, '../config/services.json'), 'utf8'));
     this.images = JSON.parse(fs.readFileSync(path.join(ROOT, '../config/images.json'), 'utf8'));
     this.file = file ?? process.env.DEPLOYMENT_PLAN_JSON_PATH ?? path.join(path.dirname(process.env.MODELS_JSON_PATH || path.join(ROOT, '../../config/models.json')), 'deployment.json');
@@ -51,7 +80,7 @@ export class DeploymentPlanner {
       services: this.services.map(({ id, label, memoryGiB, startupGiB, onlyHost }) => ({ id, label, memoryGiB, startupGiB, onlyHost })),
       hosts: this.recipes.sparkRegistry.sparks.filter((host) => host.platform !== 'darwin' && host.platform !== 'windows' && host.modelFolder).map(({ id, name, modelFolder }) => ({ id, name, modelFolder })),
       draft: this.state.draft, active: this.state.active,
-      budgetBasis: 'Disk counts files still to stage, prepared images still to import, runtime headroom and a 10 GiB reserve. RAM estimates are not enforced.',
+      budgetBasis: 'Disk counts missing downloads on Atom, files still to stage, prepared images still to import, runtime headroom and a 10 GiB reserve. RAM estimates are not enforced.',
     };
   }
 
@@ -80,8 +109,7 @@ export class DeploymentPlanner {
       if (seen.has(service.id)) throw new Error(`Duplicate placement: ${service.id}`);
       seen.add(service.id);
       if (!required.some((item) => item.id === host.id)) required.push(host);
-      const registry = this.models.getRegistryConfig();
-      const modelRoot = host.id === registry.hostId ? registry.directory : host.modelFolder;
+      const modelRoot = host.id === registryConfig.hostId ? registryConfig.directory : host.modelFolder;
       if (!modelRoot) throw new Error('Configure the Atom model registry before applying');
       const cmd = `SPARKDASH_MODEL_ROOT=${shQuotePath(modelRoot)} python3 ${RUNTIME}/model-runtime.py`;
       target.nodes.push({ role: service.id, sparkId: host.id, serviceId: service.id, imageId: service.imageId || service.id, workdir: RUNTIME,
@@ -122,8 +150,13 @@ export class DeploymentPlanner {
       resource.workloads.push(node.serviceId);
     }
     const normalized = { recipeId: base?.id ?? null, placements };
-    return { input: normalized, target, requiredNodes: required, resources,
-      revision: hash({ input: normalized, target, services: this.services, images: this.images, registry: this.models.getRegistryConfig() }) };
+    const models = new Map([...new Set(target.nodes.flatMap((node) => node.modelIds ?? []))]
+      .map((id) => [id, this.models.getModel(id)]));
+    // Download/verification receipts may change without changing the approved plan.
+    const modelSources = [...models].map(([id, model]) =>
+      [id, model?.subfolder, model?.repo, model?.revision, model?.includePattern]);
+    return { input: normalized, target, requiredNodes: required, resources, models,
+      revision: hash({ input: normalized, target, services: this.services, images: this.images, registry: registryConfig, modelSources }) };
   }
 
   async preview(input, { save = false, signal } = {}) {
@@ -133,17 +166,12 @@ export class DeploymentPlanner {
     const folders = new Set();
     const images = new Set();
     const errors = [];
+    for (const [id, model] of plan.models) {
+      if (!model) errors.push(`Register model ${id} before applying`);
+      else folders.add(assertSafeSubfolder(model.subfolder));
+    }
     for (const node of plan.target.nodes) {
-      const models = (node.modelIds || []).map((id) => {
-        const model = this.models.getModel(id);
-        if (!model) {
-          errors.push(`Register model ${id} before applying`);
-          return null;
-        }
-        const folder = assertSafeSubfolder(model.subfolder);
-        folders.add(folder);
-        return { id, folder, pattern: node.modelFiles?.[id] };
-      }).filter(Boolean);
+      const models = (node.modelIds || []).map((id) => ({ id, pattern: node.modelFiles?.[id] }));
       images.add(node.imageId);
       if (!requests.has(node.sparkId)) requests.set(node.sparkId, []);
       requests.get(node.sparkId).push({ models, imageId: node.imageId });
@@ -161,16 +189,38 @@ export class DeploymentPlanner {
         errors.push(`Cannot inventory Atom artifacts: ${error.message}`);
       }
     }
+    const forecasts = new Map();
+    const registryWrites = new Map();
+    const downloads = [];
+    if (!errors.length) {
+      for (const [id, model] of plan.models) {
+        const folder = assertSafeSubfolder(model.subfolder);
+        try {
+          const { files, missing } = await forecastModelFiles(model, inventory.models[folder], this.fetchManifest, signal);
+          forecasts.set(id, { folder, files });
+          if (!missing.length) continue;
+          downloads.push({ id, bytes: missing.reduce((sum, file) => sum + file.size, 0) });
+          for (const file of missing) {
+            const relative = `${folder}/${file.path}`;
+            registryWrites.set(relative, { ...file, path: relative });
+          }
+        } catch (error) {
+          signal?.throwIfAborted();
+          errors.push(`Cannot plan ${id}: ${error.message}`);
+        }
+      }
+    }
     const hosts = errors.length ? [] : await Promise.all(plan.requiredNodes.map(async (host) => {
       const budget = plan.resources.get(host.id);
       const modelRoot = host.id === registry.hostId ? registry.directory : host.modelFolder;
-      const files = new Map();
+      const files = new Map(host.id === registry.hostId ? registryWrites : undefined);
       const localImages = {};
       try {
         for (const node of requests.get(host.id) ?? []) {
           localImages[node.imageId] = inventory.images[node.imageId];
-          for (const { id, folder, pattern } of node.models) {
-            const selected = filterManifestToIncluded(inventory.models[folder], pattern);
+          for (const { id, pattern } of node.models) {
+            const { folder, files: sourceFiles } = forecasts.get(id);
+            const selected = filterManifestToIncluded(sourceFiles, pattern);
             if (!selected.length) throw new Error(`No selected model files for ${id}`);
             if (host.id !== registry.hostId) {
               for (const file of selected) {
@@ -210,6 +260,7 @@ export class DeploymentPlanner {
     for (const host of hosts) errors.push(...host.errors.map((error) => `${host.name}: ${error}`));
     const steps = [
       'Verify that all selected runtime images were prepared on Atom and their RDMA sources are available',
+      ...downloads.map(({ id, bytes }) => `Download and verify ${id} on Atom (${(bytes / GiB).toFixed(1)} GiB missing) before stopping the current deployment`),
       'Stop conflicting model containers only; unrelated containers and host NFS remain untouched',
       'Import the selected prepared images through NFS/RDMA and stage the selected weights; no worker image builds or pulls',
       ...(plan.input.recipeId ? ['Start the selected large model and wait for serving readiness'] : []),
@@ -218,7 +269,7 @@ export class DeploymentPlanner {
       'Commit the plan and switch stable inference routes to healthy placements',
     ];
     if (save) { this.state.draft = plan.input; this.save(); }
-    return { input: plan.input, revision: plan.revision, valid: errors.length === 0, errors, hosts, steps };
+    return { input: plan.input, revision: plan.revision, valid: errors.length === 0, errors, hosts, steps, downloads };
   }
 
   save() { atomicWrite(this.file, JSON.stringify(this.state, null, 2) + '\n', 0o600); }

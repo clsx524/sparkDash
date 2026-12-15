@@ -186,7 +186,7 @@ export async function syncModelToSpark(modelRegistry, model, targetSpark, option
   if (!registryConfig.directory) throw new Error("No Model Registry directory configured");
   if (options.requireVerified && (!Array.isArray(model.manifest) || model.manifest.length === 0)) {
     if (!model.repo || !/^[0-9a-f]{40}$/.test(model.revision)) throw new Error(`Pin and verify ${model.id} in the registry before staging`);
-    model = { ...model, manifest: filterManifestToIncluded(await fetchHfManifest(model.repo, model.revision), model.includePattern) };
+    model = { ...model, manifest: filterManifestToIncluded(await fetchHfManifest(model.repo, model.revision, { signal }), model.includePattern) };
   }
   if (options.includePattern) {
     model = { ...model, manifest: filterManifestToIncluded(model.manifest || [], options.includePattern) };

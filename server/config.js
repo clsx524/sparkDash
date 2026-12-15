@@ -69,9 +69,9 @@ const MODEL_REGISTRY_JSON_PATH =
 /** User-tracked model list (gitignored). */
 const MODELS_JSON_PATH =
   process.env.MODELS_JSON_PATH || path.join(ROOT, "config", "models.json");
-/** Timeout for a single `hf download` invocation over SSH — large models, hours not minutes. */
+/** A cold full checkpoint can exceed six hours over WAN; Apply remains cancellable. */
 const MODEL_DOWNLOAD_TIMEOUT_MS = parseInt(
-  process.env.MODEL_DOWNLOAD_TIMEOUT_MS || "21600000",
+  process.env.MODEL_DOWNLOAD_TIMEOUT_MS || "86400000",
   10
 );
 /** Timeout for a single model-sync (rsync pull) between two hosts. */

@@ -90,6 +90,10 @@ describe("persistent recipe Apply views", () => {
   it("requires a built plan and prevents pending double applies", async () => {
     const pending = deferred<RecipeActivateResponse>();
     vi.mocked(applyDeploymentPlan).mockReturnValue(pending.promise);
+    vi.mocked(buildDeploymentPlan).mockResolvedValueOnce({
+      input: { recipeId: "glm", placements: [] }, revision: "plan-v1", valid: true, errors: [], hosts: [],
+      steps: ["Download and verify GLM on Atom (480.0 GiB missing) before stopping the current deployment"],
+    });
     const { container } = render(<RecipesDialog open onClose={onClose} recipeSession={null} />);
     await flush();
     const buttons = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Deployment topology planner"] button')];
@@ -99,6 +103,8 @@ describe("persistent recipe Apply views", () => {
     act(() => build.click());
     await flush();
     expect(apply.disabled).toBe(false);
+    expect(container.querySelector('[aria-label="Plan preview"]')?.textContent)
+      .toContain("Download and verify GLM on Atom");
     act(() => historyToggle(container).click());
     expect(historyToggle(container).textContent).toBe("Back to progress");
     act(() => { apply.click(); apply.click(); });

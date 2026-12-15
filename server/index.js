@@ -3011,11 +3011,17 @@ async function startRecipeApply(recipeId, preparedPlan = null) {
     ownedContainers: [...deploymentPlanner.services.map((service) => service.id), "semif"],
     cleanupHostIds: [...(deploymentPlanner.state.active?.placements.map((item) => item.sparkId) || []), modelRegistry.getRegistryConfig().hostId].filter(Boolean),
     commitPlan: () => deploymentPlanner.commit(plan),
-    validatePlan: async () => {
-      const preview = await deploymentPlanner.preview(plan.input, { signal: operation.controller.signal });
+    assertPlanCurrent: () => {
+      if (deploymentPlanner.compile(plan.input).revision !== plan.revision) {
+        throw new RecipeSwitchError("Plan definitions changed before downloading; build the plan again");
+      }
+    },
+    validatePlan: async (signal) => {
+      const preview = await deploymentPlanner.preview(plan.input, { signal });
       if (!preview.valid || preview.revision !== plan.revision) {
         throw new RecipeSwitchError(preview.errors.join("; ") || "Plan definitions changed before deployment");
       }
+      return preview;
     },
     signal: operation.controller.signal,
     getOnline: (id) => Boolean(monitors.get(id)?.online),

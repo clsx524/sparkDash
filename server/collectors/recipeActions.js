@@ -453,7 +453,9 @@ export async function switchRecipe(recipeRegistry, modelRegistry, targetId, onPr
       throw new RecipeSwitchError("Recipe node readiness is not configured");
     }
     await waitForRequiredNodes(requiredNodes, options, emit);
-    if (options.validatePlan) await bounded(options.validatePlan, MODEL_SYNC_PHASE_TIMEOUT_MS, "revalidating the deployment plan timed out");
+    const validatePlan = () => options.validatePlan && bounded(
+      () => options.validatePlan(options.signal), MODEL_SYNC_PHASE_TIMEOUT_MS, "revalidating the deployment plan timed out");
+    const preview = await validatePlan();
     const requiredIds = new Set(requiredNodes.map((spark) => spark.id));
     const probeOptions = {
       signal: options.signal,
@@ -462,13 +464,27 @@ export async function switchRecipe(recipeRegistry, modelRegistry, targetId, onPr
     await settleAll(target.nodes.filter((node) => node.preflightCmd).map((node) =>
       runNodeCommand(recipeRegistry, node, node.preflightCmd, 30_000, options, "Check host prerequisites")
     ));
+    if (options.plan) await bounded(
+      () => stageRecipeImages(recipeRegistry, modelRegistry, target, { ...options, preflightOnly: true }),
+      MODEL_SYNC_PHASE_TIMEOUT_MS, "checking prepared images timed out");
+    if (preview?.downloads?.length) {
+      const source = modelRegistry.registryHost();
+      for (const { id } of preview.downloads) {
+        options.assertPlanCurrent?.();
+        const message = `Downloading and verifying ${id} on ${source.name || source.id}; the current deployment stays running`;
+        emit("preparing", { message });
+        report(options, source, message);
+        await modelRegistry.downloadModel(id, { signal: options.signal });
+      }
+      const checked = await validatePlan();
+      if (checked.downloads.length) {
+        throw new RecipeSwitchError(`Model Registry still missing files for ${checked.downloads.map(({ id }) => id).join(", ")}`);
+      }
+    }
     if (options.plan && target.nodes.some((node) => node.modelIds?.length)) {
       await bounded(() => syncModelsForRecipe(recipeRegistry, modelRegistry, target, { ...options, sourceOnly: true }),
         MODEL_SYNC_PHASE_TIMEOUT_MS, "checking canonical artifacts timed out");
     }
-    if (options.plan) await bounded(
-      () => stageRecipeImages(recipeRegistry, modelRegistry, target, { ...options, preflightOnly: true }),
-      MODEL_SYNC_PHASE_TIMEOUT_MS, "checking prepared images timed out");
     emit("checking-current-state");
     const snapshot = await abortable(() => recipeRegistry.list(probeOptions), options.signal);
     if (snapshot.conflict) {

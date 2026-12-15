@@ -14,11 +14,18 @@ from model_images import catalog, inspect, locally_verified, read_manifest
 
 def inventory(request):
     registry = Path(request['root']).expanduser()
+    if not registry.is_dir():
+        raise ValueError(f'Model Registry directory is not available: {registry}')
     specs = catalog() if request['images'] else {}
     images = {identity: read_manifest(registry, specs[identity])[0] for identity in request['images']}
     models = {}
     for folder in request['folders']:
         source = registry / folder
+        try:
+            source.stat()
+        except FileNotFoundError:
+            models[folder] = []
+            continue
         # Match the staging walk: regular files, dereferenced symlinks, and no Hub metadata.
         raw = subprocess.check_output(['find', '-L', '.', '-name', '.cache', '-prune', '-o',
                                        '-type', 'f', '-printf', r'%s\t%Ts\t%P\0'], cwd=source)
@@ -27,8 +34,6 @@ def inventory(request):
             if record:
                 size, mtime, relative = record.split(b'\t', 2)
                 files.append(dict(path=os.fsdecode(relative), size=int(size), mtime=int(mtime)))
-        if not files:
-            raise ValueError(f'No model files in {source}')
         models[folder] = files
     return dict(images=images, models=models)
 

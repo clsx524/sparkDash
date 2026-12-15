@@ -8,7 +8,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sparkdash-modelregistry-"));
 process.env.MODEL_REGISTRY_JSON_PATH = path.join(tmp, "model-registry.json");
 process.env.MODELS_JSON_PATH = path.join(tmp, "models.json");
 
-const { ModelRegistry, splitIncludePatterns, filterManifestToIncluded } = await import("../ModelRegistry.js");
+const { ModelRegistry, fetchHfManifest, splitIncludePatterns, filterManifestToIncluded } = await import("../ModelRegistry.js");
 
 const sparkRegistryStub = { getSpark: () => null };
 
@@ -70,12 +70,25 @@ test("updateModel: throws for an untracked id", () => {
   assert.throws(() => r.updateModel("nope", { repo: "org/repo" }), /is not tracked/);
 });
 
-test("updateModel: persists across a reload", () => {
+test("updateModel: changing the source persists without carrying the old checksum receipt", () => {
   const r = fresh();
   r.addModel({ id: "m1", subfolder: "m1", repo: "org/repo" });
+  r._updateModel("m1", { manifest: [{ path: "model.safetensors", sha256: "hash" }], verifiedAt: "2026-12-14" });
   r.updateModel("m1", { repo: "org/repo2" });
-  const r2 = new ModelRegistry(sparkRegistryStub);
-  assert.equal(r2.getModel("m1").repo, "org/repo2");
+  const model = new ModelRegistry(sparkRegistryStub).getModel("m1");
+  assert.equal(model.repo, "org/repo2");
+  assert.equal(model.manifest, null);
+  assert.equal(model.verifiedAt, null);
+});
+
+test("pinned file sizes include Git metadata without using blob OIDs as checksums", async (t) => {
+  const lfs = { type: "file", path: "model.safetensors", size: 4096, lfs: { oid: "abc" } };
+  const config = { type: "file", path: "config.json", size: 42, oid: "git-blob-oid" };
+  t.mock.method(globalThis, "fetch", async () => Response.json([lfs, config]));
+  const manifest = [{ path: lfs.path, size: lfs.size, sha256: "abc" }];
+  assert.deepEqual(await fetchHfManifest("org/repo", "rev"), manifest);
+  assert.deepEqual(await fetchHfManifest("org/repo", "rev", { includeGitFiles: true }),
+    [...manifest, { path: config.path, size: config.size }]);
 });
 
 // ─── reconcileNames (pure discovery/dedup core) ────────────
